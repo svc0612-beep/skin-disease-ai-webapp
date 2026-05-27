@@ -1,0 +1,17 @@
+.venv/
+venv/
+env/
+__pycache__/
+*.pyc
+.pytest_cache/
+.streamlit/secrets.toml
+uploads/
+skin_ai_uploads/
+3.개방데이터/
+*.ipynb
+app.py.bak*
+skin_disease_classification_dataset.csv
+skin_disease_labels_extended.csv
+skin_disease_mapping.csv
+wrong_predictions_*.csv
+best_mobilenetv3_skin_disease.pth
