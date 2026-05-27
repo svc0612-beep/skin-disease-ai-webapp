@@ -2,8 +2,8 @@ import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
 import torch
 import torch.nn as nn
@@ -24,10 +24,6 @@ UPLOAD_DIR_NAME = "skin_ai_uploads"
 UPLOAD_RETENTION_DAYS = 30
 CLASS_NAMES = ["건선", "아토피", "여드름", "정상", "주사", "지루"]
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg"}
-
-plt.rcParams["font.family"] = "Malgun Gothic"
-plt.rcParams["axes.unicode_minus"] = False
-
 
 st.markdown(
     """
@@ -406,35 +402,58 @@ def confusion_matrix_df() -> pd.DataFrame:
 
 
 def make_bar_chart(labels, values, title, ylabel, color="#2457a7", scale=1.0):
-    fig, ax = plt.subplots(figsize=(7.2 * scale, 4.8 * scale))
-    bars = ax.bar(labels, values, color=color, width=0.55)
-    ax.set_title(title, pad=14, fontweight="bold", fontsize=14 * scale)
-    ax.set_ylabel(ylabel, fontsize=11 * scale)
-    ax.set_ylim(0, max(values) * 1.16)
-    ax.spines[["top", "right"]].set_visible(False)
-    ax.grid(axis="y", alpha=0.25)
-    ax.tick_params(axis="both", labelsize=10 * scale)
-    ax.bar_label(bars, fmt="%.4f", padding=3, fontsize=10 * scale)
-    fig.tight_layout()
+    values = [float(value) for value in values]
+    fig = go.Figure(
+        data=[
+            go.Bar(
+                x=list(labels),
+                y=values,
+                marker_color=color,
+                text=[f"{value:.4f}" for value in values],
+                textposition="outside",
+                textfont={"size": int(14 * scale), "color": "#18202f"},
+                hovertemplate="%{x}<br>%{y:.4f}<extra></extra>",
+            )
+        ]
+    )
+    fig.update_layout(
+        title={"text": title, "x": 0.5, "xanchor": "center", "font": {"size": int(22 * scale)}},
+        height=int(420 * scale),
+        margin={"l": 55, "r": 25, "t": 80, "b": 70},
+        plot_bgcolor="#ffffff",
+        paper_bgcolor="#ffffff",
+        yaxis_title=ylabel,
+        font={"family": "Arial, sans-serif", "size": int(14 * scale), "color": "#18202f"},
+        showlegend=False,
+    )
+    fig.update_yaxes(range=[0, max(values) * 1.18], gridcolor="#e8edf3")
     return fig
 
 
 def make_confusion_matrix_chart(cm: pd.DataFrame, scale=1.0):
-    fig, ax = plt.subplots(figsize=(7.8 * scale, 6.2 * scale))
     matrix = cm.to_numpy()
-    im = ax.imshow(matrix, cmap="YlGnBu")
-    ax.set_xticks(range(len(cm.columns)), cm.columns, rotation=35, ha="right")
-    ax.set_yticks(range(len(cm.index)), cm.index)
-    ax.set_title("ResNet18 Confusion Matrix (혼동 행렬)", pad=14, fontweight="bold", fontsize=14 * scale)
-    ax.tick_params(axis="both", labelsize=10 * scale)
-
-    for row in range(matrix.shape[0]):
-        for col in range(matrix.shape[1]):
-            color = "white" if matrix[row, col] > matrix.max() * 0.55 else "#18202f"
-            ax.text(col, row, str(matrix[row, col]), ha="center", va="center", color=color, fontweight="bold", fontsize=10 * scale)
-
-    fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
-    fig.tight_layout()
+    fig = go.Figure(
+        data=go.Heatmap(
+            z=matrix,
+            x=list(cm.columns),
+            y=list(cm.index),
+            colorscale="YlGnBu",
+            text=matrix,
+            texttemplate="%{text}",
+            textfont={"size": int(14 * scale), "color": "#18202f"},
+            hovertemplate="실제: %{y}<br>예측: %{x}<br>개수: %{z}<extra></extra>",
+            colorbar={"title": "개수"},
+        )
+    )
+    fig.update_layout(
+        title={"text": "ResNet18 Confusion Matrix (혼동 행렬)", "x": 0.5, "xanchor": "center", "font": {"size": int(22 * scale)}},
+        height=int(520 * scale),
+        margin={"l": 95, "r": 35, "t": 85, "b": 95},
+        plot_bgcolor="#ffffff",
+        paper_bgcolor="#ffffff",
+        font={"family": "Arial, sans-serif", "size": int(13 * scale), "color": "#18202f"},
+    )
+    fig.update_xaxes(tickangle=-35)
     return fig
 
 
@@ -710,9 +729,9 @@ def render_visualization_page() -> None:
     )
     st.table(display_comparison)
 
-    st.pyplot(make_bar_chart(comparison["model"], comparison["accuracy"], "모델 정확도 비교", "Accuracy (정확도)", "#2457a7", chart_scale), clear_figure=True)
+    st.plotly_chart(make_bar_chart(comparison["model"], comparison["accuracy"], "모델 정확도 비교", "Accuracy (정확도)", "#2457a7", chart_scale), use_container_width=True)
     st.caption("검증 데이터 1,200개에서 전체 예측 중 정답 비율을 비교합니다. ResNet18이 MobileNetV3 Small보다 1.58%p 높습니다.")
-    st.pyplot(make_bar_chart(comparison["model"], comparison["jiru_recall"], "지루 Recall 개선 비교", "Recall (재현율)", "#d7654d", chart_scale), clear_figure=True)
+    st.plotly_chart(make_bar_chart(comparison["model"], comparison["jiru_recall"], "지루 Recall 개선 비교", "Recall (재현율)", "#d7654d", chart_scale), use_container_width=True)
     st.caption("실제 지루 이미지 200개 중 모델이 지루로 맞힌 비율입니다. ResNet18은 지루 클래스를 더 잘 찾아냅니다.")
 
     st.subheader("ResNet18 클래스별 성능")
@@ -725,13 +744,13 @@ def render_visualization_page() -> None:
         }
     )
     st.table(display_report)
-    st.pyplot(make_bar_chart(report["클래스"], report["F1-score"], "ResNet18 클래스별 F1-score", "F1-score (F1 점수)", "#39845f", chart_scale), clear_figure=True)
+    st.plotly_chart(make_bar_chart(report["클래스"], report["F1-score"], "ResNet18 클래스별 F1-score", "F1-score (F1 점수)", "#39845f", chart_scale), use_container_width=True)
     st.caption("F1-score는 precision과 recall을 함께 반영한 점수입니다. 정상, 주사, 아토피는 높고 지루는 상대적으로 개선 여지가 있습니다.")
 
     st.subheader("Confusion Matrix")
     cm_col1, cm_col2 = st.columns([1.1, 0.9])
     with cm_col1:
-        st.pyplot(make_confusion_matrix_chart(cm, chart_scale), clear_figure=True)
+        st.plotly_chart(make_confusion_matrix_chart(cm, chart_scale), use_container_width=True)
         st.caption("대각선 값은 정답 개수입니다. 대각선 밖 숫자는 실제 클래스와 다르게 예측한 오분류입니다.")
     with cm_col2:
         st.table(cm)
